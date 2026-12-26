@@ -4,9 +4,12 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {formatPillAccessibleName} from '../notifications/model.js';
+import type {NotificationSnapshot} from '../notifications/store.js';
 import type {PrayerId, PrayerSchedule} from '../prayer/schedule.js';
 import {Calendar} from './calendar.js';
 import {Graph, type Series} from './graph.js';
+import {NotificationsPanel, type NotificationsPanelCallbacks} from './notifications-panel.js';
 import {PrayerPanel} from './prayer-panel.js';
 import {TabView} from './tab-view.js';
 
@@ -35,6 +38,8 @@ export interface IslandOptions {
     historyCapacity: number;
     /** Called when the Island expands or collapses. */
     onExpandedChanged: (expanded: boolean) => void;
+    /** Notification actions triggered from the Notifications tab. */
+    notifications: NotificationsPanelCallbacks;
 }
 
 /**
@@ -46,12 +51,21 @@ export class Island {
     private readonly _pill: St.Button;
     private readonly _time: St.Label;
     private readonly _pillMetric: St.Label;
+    private readonly _notifBadge: St.BoxLayout;
+    private readonly _notifIcon: St.Icon;
+    private readonly _notifCount: St.Label;
     private readonly _details: St.BoxLayout;
     private readonly _metrics: St.BoxLayout;
     private readonly _calendar: Calendar;
     private readonly _prayer: PrayerPanel;
+    private readonly _notifications: NotificationsPanel;
     private readonly _tabs: TabView;
     private readonly _rows = new Map<RowId, Row>();
+
+    private _lastTime = '';
+    private _lastMetric = '';
+    private _notificationCount = 0;
+    private _doNotDisturb = false;
 
     private _expanded = false;
     /** Keeps a keyboard-opened Island expanded while focus moves within it. */
@@ -82,6 +96,22 @@ export class Island {
             style_class: 'dynamic-island-pill-metric',
             y_align: Clutter.ActorAlign.CENTER,
         });
+        this._notifIcon = new St.Icon({
+            icon_name: 'preferences-system-notifications-symbolic',
+            icon_size: 13,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._notifCount = new St.Label({
+            style_class: 'dynamic-island-pill-notif-count',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._notifBadge = new St.BoxLayout({
+            style_class: 'dynamic-island-pill-notif',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        this._notifBadge.add_child(this._notifIcon);
+        this._notifBadge.add_child(this._notifCount);
 
         const pillContent = new St.BoxLayout({
             style_class: 'dynamic-island-pill-content',
@@ -91,6 +121,7 @@ export class Island {
         pillContent.add_child(this._time);
         pillContent.add_child(separator);
         pillContent.add_child(this._pillMetric);
+        pillContent.add_child(this._notifBadge);
 
         this._pill = new St.Button({
             style_class: 'dynamic-island-pill',
@@ -111,6 +142,19 @@ export class Island {
 
         this._calendar = new Calendar();
         this._prayer = new PrayerPanel();
+        this._notifications = new NotificationsPanel({
+            onActivate: id => {
+                this._dismissExpanded();
+                this._options.notifications.onActivate(id);
+            },
+            onAction: (id, actionIndex) => {
+                this._dismissExpanded();
+                this._options.notifications.onAction(id, actionIndex);
+            },
+            onDismiss: id => this._options.notifications.onDismiss(id),
+            onClearAll: () => this._options.notifications.onClearAll(),
+            onToggleDoNotDisturb: () => this._options.notifications.onToggleDoNotDisturb(),
+        });
         this._metrics = new St.BoxLayout({
             style_class: 'dynamic-island-metrics',
             vertical: true,
@@ -147,6 +191,12 @@ export class Island {
                 label: 'Prayer',
                 iconName: 'weather-clear-night-symbolic',
                 actor: this._prayer.actor,
+            },
+            {
+                id: 'notifications',
+                label: 'Alerts',
+                iconName: 'preferences-system-notifications-symbolic',
+                actor: this._notifications.actor,
             },
         ], 'system');
         this._details.add_child(this._tabs.actor);
@@ -197,21 +247,53 @@ export class Island {
     }
 
     setPill(time: string, metric: string): void {
-        this._pill.accessible_name = `${time}; ${metric}`;
+        this._lastTime = time;
+        this._lastMetric = metric;
+        this._syncPill(() => {
+            this._time.text = time;
+            this._pillMetric.text = metric;
+        });
+    }
+
+    setNotifications(snapshot: NotificationSnapshot, now: Date): void {
+        this._notifications.setNotifications(snapshot, now);
+        this._notificationCount = snapshot.items.length;
+        this._doNotDisturb = snapshot.doNotDisturb;
+
+        this._syncPill(() => {
+            const showBadge = this._notificationCount > 0 || this._doNotDisturb;
+            this._notifBadge.visible = showBadge;
+            this._notifIcon.icon_name = this._doNotDisturb
+                ? 'notifications-disabled-symbolic'
+                : 'preferences-system-notifications-symbolic';
+            this._notifCount.visible = this._notificationCount > 0;
+            this._notifCount.text = String(this._notificationCount);
+            if (this._doNotDisturb)
+                this._notifBadge.add_style_class_name('dynamic-island-pill-notif-muted');
+            else
+                this._notifBadge.remove_style_class_name('dynamic-island-pill-notif-muted');
+        });
+    }
+
+    private _syncPill(apply: () => void): void {
+        this._pill.accessible_name = formatPillAccessibleName(
+            this._lastTime,
+            this._lastMetric,
+            this._notificationCount,
+            this._doNotDisturb,
+        );
 
         // While expanded the card has a fixed size and the Pill row is centered
         // in it, so changing the text needs no resize.
         if (this._expanded || this._collapsing) {
-            this._time.text = time;
-            this._pillMetric.text = metric;
+            apply();
             return;
         }
 
         // The collapsed card is as wide as its text, so the time and the Pill
         // Metric stay centered together. Glide to the new width instead of jumping.
         const [fromWidth, fromHeight] = this._actor.get_size();
-        this._time.text = time;
-        this._pillMetric.text = metric;
+        apply();
         this._actor.set_size(-1, -1);
         const [, , toWidth] = this._actor.get_preferred_size();
         if (Math.abs(toWidth - fromWidth) < 1)
@@ -227,6 +309,13 @@ export class Island {
                     this._actor.set_size(-1, -1);
             },
         });
+    }
+
+    private _dismissExpanded(): void {
+        this._cancelExpandTimeout();
+        this._keyboardOpen = false;
+        this._clickOpen = false;
+        this._collapse();
     }
 
     setRow(id: RowId, value: string, series: Series[]): void {

@@ -66,27 +66,27 @@ Island covers.
 
 ## Implementation
 
-- [ ] Add GNOME-independent notification model, filtering, sorting, and
+- [x] Add GNOME-independent notification model, filtering, sorting, and
   formatting in `src/notifications/model.ts`.
-- [ ] Add `NotificationStore` in `src/notifications/store.ts` wrapping
+- [x] Add `NotificationStore` in `src/notifications/store.ts` wrapping
   `Main.messageTray` and `org.gnome.desktop.notifications` (`show-banners`).
-- [ ] Add `NotificationsPanel` in `src/ui/notifications-panel.ts` with header
+- [x] Add `NotificationsPanel` in `src/ui/notifications-panel.ts` with header
   (DND toggle + Clear), empty state, scrollable cards, action buttons, and
   dismiss controls.
-- [ ] Add the Pill notification indicator and register the Notifications tab in
+- [x] Add the Pill notification indicator and register the Notifications tab in
   `src/ui/island.ts` and `static/stylesheet.css`.
-- [ ] Wire `NotificationStore` lifecycle and callbacks in
+- [x] Wire `NotificationStore` lifecycle and callbacks in
   `src/core/controller.ts`.
-- [ ] Ensure full keyboard accessibility (`can_focus`, `Atk.Role`, accessible
+- [x] Ensure full keyboard accessibility (`can_focus`, `Atk.Role`, accessible
   names for cards, actions, dismiss, DND, and Clear).
 
 ## Verification
 
-- [ ] Unit tests in `test/notifications.test.ts`:
+- [x] Unit tests in `test/notifications.test.ts`:
   - Filtering out `isTransient` and `forFeedback` notifications.
   - Newest-first sorting and fallback ordering when timestamps match or are missing.
   - Plain-text body normalization and Pill accessible-name formatting.
-- [ ] `npm run typecheck`, `npm test`, and `npm run build`.
+- [x] `npm run typecheck`, `npm test`, and `npm run build`.
 - [ ] Nested GNOME Shell 50 smoke test (`make dev`):
   - Send test notifications via `notify-send` (normal, with `--action`, and
     transient) and verify only persistent ones appear in the Notifications tab.

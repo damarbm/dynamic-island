@@ -6,7 +6,7 @@
 - [x] Implement the [Tabbed Expanded View plan](TAB_VIEW_PLAN.md).
 - [x] Implement [offline prayer times](PRAYER_TIME_PLAN.md) using saved Indonesian area-search coordinates and the system time zone.
 - [ ] Add MPRIS media controls (Media tab in the Expanded View and optional now-playing state in the Pill).
-- [ ] Implement the [GNOME Notifications plan](NOTIFICATION_PLAN.md) (unread badge on the Pill, Notifications tab, and Do Not Disturb toggle).
+- [x] Implement the [GNOME Notifications plan](NOTIFICATION_PLAN.md) (unread badge on the Pill, Notifications tab, and Do Not Disturb toggle).
 - [ ] Add next-prayer countdown as an optional Pill Metric and optional prayer-time desktop reminders.
 - [ ] Add a built-in countdown Timer / Pomodoro that shows remaining time in the Pill while active.
 - [ ] Add optional CPU temperature and battery/power Metrics.

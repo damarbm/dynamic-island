@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 
 import {RingBuffer} from '../metrics/history.js';
 import {Sampler, type Snapshot} from '../metrics/sampler.js';
+import {NotificationStore} from '../notifications/store.js';
 import {
     isPrayerHighLatitudeRuleId,
     isPrayerMadhabId,
@@ -41,6 +42,7 @@ const UP_COLOR: [number, number, number] = [1.0, 0.7, 0.3];
  */
 export class Controller {
     private readonly _sampler = new Sampler();
+    private readonly _notifications: NotificationStore;
     private readonly _island: Island;
 
     private readonly _cpu = new RingBuffer(HISTORY_CAPACITY);
@@ -68,10 +70,22 @@ export class Controller {
                     this._schedule();
                 }
             },
+            notifications: {
+                onActivate: id => this._notifications.activate(id),
+                onAction: (id, actionIndex) => this._notifications.invokeAction(id, actionIndex),
+                onDismiss: id => this._notifications.dismiss(id),
+                onClearAll: () => this._notifications.clearAll(),
+                onToggleDoNotDisturb: () => this._notifications.toggleDoNotDisturb(),
+            },
+        });
+
+        this._notifications = new NotificationStore(snapshot => {
+            this._island.setNotifications(snapshot, new Date());
         });
 
         this._last = this._sampler.sample();
         this._render();
+        this._island.setNotifications(this._notifications.snapshot(), new Date());
 
         this._settingsChangedId = this._settings.connect('changed::pill-metric', () => this._render());
         const prayerSettingsChanged = () => this._render();
@@ -120,6 +134,7 @@ export class Controller {
         for (const id of this._prayerSettingsChangedIds)
             this._settings.disconnect(id);
         this._prayerSettingsChangedIds = [];
+        this._notifications.destroy();
         this._island.destroy();
     }
 
